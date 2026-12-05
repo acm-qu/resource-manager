@@ -74,6 +74,83 @@ Two processes and a shared folder:
 
 The detailed design of every part is in [`docs/`](docs/README.md).
 
+## How it relates to the other apps
+
+The resource manager is not a proxy or a container around the other apps. It is a neighbour
+running under the **same Linux user** (`quhosting`) as every app on the account. Two consequences:
+
+1. **It needs no changes to the other apps.** The same user can read every one of their processes
+   in `/proc` and send them signals, exactly as the owner could from SSH.
+2. **It can only use what that user can do.** It has no root and no access to CloudLinux's own
+   limits, so it works one process at a time: priorities, pause/resume, restarts and stopping
+   idle workers.
+
+```mermaid
+flowchart TB
+  subgraph limits["CloudLinux limits for the whole account: 4 cores · 4 GB · 30 MB/s · 4,096 IOPS · 200 threads · 150 requests"]
+    direction LR
+    rm["Resource manager<br/>(governor)"]
+    subgraph apps["Apps on the account"]
+      direction TB
+      link["link.qu.acm.org<br/>Python · 18 workers"]
+      wiki["csewiki<br/>Next.js"]
+      lib["library (acm-media)<br/>Node + cron worker"]
+      mas["masdar<br/>Node + cron jobs"]
+      php["PHP / static sites"]
+      pg["PostgreSQL 18<br/>(protected)"]
+    end
+    rm -- "1 · read /proc every second" --> apps
+    rm -- "2 · renice / ionice (soft)" --> apps
+    rm -- "3 · SIGSTOP / SIGCONT cycles (hard)" --> apps
+    rm -- "4 · touch tmp/restart.txt (memory)" --> apps
+    rm -- "5 · SIGTERM idle workers (threads)" --> apps
+    mas -. "6 · paces its own uploads<br/>from state.json" .-> rm
+  end
+```
+
+### How each app is recognised
+
+| App | How it runs | How the governor knows a process is its |
+|---|---|---|
+| link.qu.acm.org | Python app (`lswsgi` workers) | working folder inside `~/link.qu.acm.org` |
+| csewiki.qu.acm.org | Next.js server | working folder inside `~/csewiki.qu.acm.org` |
+| library.qu.acm.org (acm-media) | Node app + its own cron jobs | `lsnode:~/apps/acm-media/app`; cron jobs by the `~/apps/acm-media/...` path in their command line |
+| masdar.qu.acm.org | Node app + cron jobs | `lsnode:~/apps/masdar/app`; cron jobs tagged by `bin/rm-run masdar` |
+| PHP and static sites | `lsphp`, started on demand | working folder inside the site's docroot |
+| PostgreSQL 18 (self-hosted) | `~/pgsql18`, `~/pgdata18` | path in its command line; **protected** |
+| anything else | — | counted as `other` (or `unattributed` if too short-lived to see) |
+
+New subdomains and Node/Python apps are discovered from cPanel every 5 minutes and start in
+**observe** mode.
+
+### How it limits each resource in another app
+
+Nothing happens to an app until you switch it out of **observe** mode in the dashboard.
+
+| Resource | Soft mode | Hard mode | What the app experiences |
+|---|---|---|---|
+| CPU | `renice +10`: the app's processes yield to others | the app's processes are paused and resumed every 100 ms so they run only the allowed fraction of the time | slower responses while over budget, never errors |
+| Disk I/O, IOPS | `ionice -c3`: the app's disk access waits for everyone else's | same pause/resume cycles (a paused process does no disk I/O) | slower file and database work |
+| Memory | warning event | graceful restart through `tmp/restart.txt` after 30 s over budget (at most every 10 min) | one slow request while a fresh worker starts |
+| Processes (threads) | warning event | oldest **idle** workers get `SIGTERM`; LiteSpeed starts new ones when traffic needs them | none while idle; busy workers are never touched |
+| Entry processes | measured only | measured only (CloudLinux gives no per-app figure) | — |
+
+Rules that always apply:
+
+- **Who gives way first:** an app over its own budget is held to it; while the whole account is over
+  a target, **bulk** apps give way before **interactive** ones, largest users first, and no app is
+  cut below 20% of its usage.
+- **Websites are never starved:** interactive apps are never paused more than half of each 100 ms.
+- **Protected apps are never touched:** PostgreSQL 18 (other apps wait on its locks) and the
+  manager itself.
+- **Nothing is left paused:** every paused process is recorded before it is paused, and the
+  supervisor resumes it within about a second if the governor stops for any reason. The kill
+  switch resumes everything at once.
+- **Cooperation is optional:** apps that do bulk work can pace themselves instead of being paused.
+  Masdar reads its disk allowance from `shared/state.json` before writing each upload chunk
+  (`lib/rm-client.js`); cron jobs can run through `bin/rm-run <app>` to be tagged, kept from piling
+  up and started at low priority. Other apps' own crontabs are never edited.
+
 ## File structure
 
 ```
