@@ -1,0 +1,22 @@
+{
+  "name": "resource-manager",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Keeps every app on the ACM cPanel account under its CloudLinux limits, with a dashboard to set per-app budgets.",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "governor": "node --env-file-if-exists=.env governor/index.js",
+    "start": "node --env-file-if-exists=.env server/server.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "cookie-parser": "^1.4.7",
+    "express": "^5.2.1",
+    "jsonwebtoken": "^9.0.3",
+    "pg": "^8.13.1"
+  },
+  "license": "MIT"
+}
