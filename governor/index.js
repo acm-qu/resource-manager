@@ -129,9 +129,17 @@ async function tick() {
       constrained: Object.keys(d.constraints[a.key] || {}),
     };
   }
+  // Account usage no app accounts for: processes too short-lived for a 1 s scan (cPanel's own
+  // tools, cron jobs that start and finish between scans) and CloudLinux's own accounting.
+  const unattributed = {};
+  for (const r of RESOURCES) {
+    const sum = Object.values(agg.apps).reduce((s, u) => s + (u[r] || 0), 0);
+    unattributed[r] = Math.max(0, (total[r] || 0) - sum);
+  }
   snapshot = {
     ts: now, pressure: d.pressure, killSwitch: settings.killSwitch, limits, targets: settings.targets,
-    targetAbs: d.targetAbs, account: pick(total), official: { usage: official.usage, at: official.at },
+    targetAbs: d.targetAbs, account: pick(total), unattributed: pick(unattributed),
+    official: { usage: official.usage, at: official.at }, calibration: calibration.factor,
     engaged, apps: appsOut, paused: throttler.allPids().length,
   };
   fs.writeFileSync(STATE_FILE + '.tmp', JSON.stringify(snapshot));

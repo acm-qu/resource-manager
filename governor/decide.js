@@ -66,7 +66,7 @@ export function decide({ usage, limits, targets, apps, engaged = {}, killSwitch 
     }
   }
 
-  // Disk-write allowance published to cooperating apps (Masdar uploads): what they may write
+  // Disk I/O allowance (reads + writes) published to cooperating apps (Masdar uploads): what they may use
   // so the account stays under its I/O target, capped by their own budget. Applies in every
   // mode because pacing is the app's own choice, not an enforcement action.
   const ioAllowance = {};

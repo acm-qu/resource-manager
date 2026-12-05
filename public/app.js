@@ -157,7 +157,9 @@ async function viewOverview(el) {
       <div class="gauges">${RES.map((r) => gaugeHtml(r, `${chart(live, { key: r, target: status.targetAbs?.[r] })}
         <span class="muted">${nearBy[r] ? `${nearBy[r].count} near-miss(es) in 7 days` : 'No near-misses in 7 days'}</span>`)).join('')}</div>
       <h2>Apps</h2>${appsTable((a) => a.usage.procs > 0 || a.mode !== 'observe')}
-      <p class="muted">Apps with no running processes are listed on the Apps tab.</p>`;
+      <p class="muted">Not attributed to any app (processes too short-lived for the 1-second scan, such as cPanel's own tools):
+        ${['cpu', 'mem', 'io', 'procs'].map((r) => `${LABEL[r]} ${esc(fmt(r, status.unattributed?.[r]))}`).join(' · ')}.
+        Apps with no running processes are listed on the Apps tab.</p>`;
     bindAppRows(el);
   };
   near = await api('/near-misses').catch(() => []);
