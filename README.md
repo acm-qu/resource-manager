@@ -191,6 +191,25 @@ resource-manager/
 └── test/                      node:test suites (one real-process test runs on Linux only)
 ```
 
+## Accuracy (margin of error)
+
+Measured on the account against cPanel's own figures (the numbers the warning emails are based on),
+in steady 22-second phases. The dashboard shows each margin next to every value and explains it in
+"How accurate are these numbers?" on the Overview page.
+
+| Resource | Margin of error | Why |
+|---|---|---|
+| CPU | **exact** for running apps | Processes shorter than the 1 s scan (cPanel's own tools, quick cron jobs) are in the account total and shown as *unattributed*, not under an app |
+| Memory | **±8%** (measured 1–8%) | CloudLinux also charges the disk cache; spread across apps by calibration |
+| Disk I/O | **±12%** | Writes match exactly; uncached reads read ~12% low |
+| IOPS | cPanel's figure, **≤ 10 s old** | Not measurable per process; per-app values are estimates split by disk traffic |
+| Processes (threads) | **±3 threads** | Counts threads, as CloudLinux does |
+| Entry processes | cPanel's figure, **≤ 10 s old** | Not measurable per process; per-app values are estimates split by busy workers |
+
+Decisions use the higher of the live measurement and cPanel's latest figure, so a margin never lets
+the account cross a target unnoticed; the targets sit 10–25% below each limit partly to absorb these
+margins. Method and raw results: [`docs/02-metrics-and-calibration.md`](docs/02-metrics-and-calibration.md).
+
 ## Units
 
 Stored and exchanged in base units everywhere: `cpu` = % of one core (100 = 1 core),
