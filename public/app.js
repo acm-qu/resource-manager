@@ -14,6 +14,17 @@ const UNIT = {
   ep: { name: 'requests', toBase: (v) => v, fromBase: (v) => v, step: 1 },
 };
 
+// Measured margin of error against cPanel's own numbers (docs/02-metrics-and-calibration.md).
+// `margin` is shown next to every value; `perApp` marks values that are an estimate per app.
+const ACCURACY = {
+  cpu: { margin: 'exact', perApp: false, note: 'Exact for running apps. Processes shorter than the 1-second scan (cPanel tools, quick cron jobs) are in the account total and shown as "unattributed", not under an app.' },
+  mem: { margin: '±8%', perApp: false, note: 'Within 1–8% of cPanel. CloudLinux also charges the disk cache, which is spread across apps by calibration.' },
+  io: { margin: '±12%', perApp: false, note: 'Disk writes match cPanel exactly. Uncached reads read about 12% low.' },
+  iops: { margin: '≤10 s old', perApp: true, note: "cPanel's own account figure, refreshed every 10 s. Per-app values are estimates, split by each app's disk traffic." },
+  procs: { margin: '±3', perApp: false, note: 'Counts threads, as CloudLinux does. Within 1–3 threads of cPanel.' },
+  ep: { margin: '≤10 s old', perApp: true, note: "cPanel's own account figure, refreshed every 10 s. Per-app values are estimates, split by each app's busy workers." },
+};
+
 const $ = (sel) => document.querySelector(sel);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
@@ -116,11 +127,19 @@ function gaugeHtml(r, extra = '') {
   const pct = limit ? (used / limit) * 100 : 0;
   const level = target && used >= target ? 'critical' : target && used >= target * 0.9 ? 'high' : '';
   return `<div class="card gauge">
-    <span class="k"><span>${LABEL[r]}</span><span>target ${status.targets?.[r] ?? '—'}%</span></span>
+    <span class="k"><span>${LABEL[r]} <span class="chip margin" title="${esc(ACCURACY[r].note)}">${esc(ACCURACY[r].margin)}</span></span><span>target ${status.targets?.[r] ?? '—'}%</span></span>
     <span class="v">${esc(fmt(r, used))} <small>of ${esc(fmt(r, limit))}</small></span>
     <div class="track" title="${pct.toFixed(0)}% of the limit"><i class="${level}" style="width:${Math.min(100, pct).toFixed(1)}%"></i><b style="left:${status.targets?.[r] ?? 0}%"></b></div>
     ${extra}
   </div>`;
+}
+
+function accuracyHtml() {
+  return `<details class="card accuracy"><summary><b>How accurate are these numbers?</b> <span class="muted">Measured against cPanel's own figures</span></summary>
+    <div class="table-wrap"><table><thead><tr><th>Resource</th><th>Margin of error</th><th>Details</th></tr></thead><tbody>
+    ${RES.map((r) => `<tr><td>${LABEL[r]}</td><td><span class="chip margin">${esc(ACCURACY[r].margin)}</span>${ACCURACY[r].perApp ? ' <span class="muted">(≈ per app)</span>' : ''}</td><td class="wrap">${esc(ACCURACY[r].note)}</td></tr>`).join('')}
+    </tbody></table></div>
+    <p class="muted">Decisions use the higher of the live measurement and cPanel's latest figure, so a margin never lets the account go over a target unnoticed. Targets sit 10–25% below each limit partly to absorb these margins.</p></details>`;
 }
 
 function appRows(filter = () => true) {
@@ -139,7 +158,7 @@ function appRows(filter = () => true) {
 
 function appsTable(filter) {
   return `<div class="table-wrap"><table>
-    <thead><tr><th>App</th><th>Mode</th>${RES.map((r) => `<th>${LABEL[r]}</th>`).join('')}</tr></thead>
+    <thead><tr><th>App</th><th>Mode</th>${RES.map((r) => `<th title="${esc(ACCURACY[r].note)}">${LABEL[r]}${ACCURACY[r].perApp ? ' ≈' : ''} <span class="margin-h">${esc(ACCURACY[r].margin)}</span></th>`).join('')}</tr></thead>
     <tbody>${appRows(filter)}</tbody></table></div>`;
 }
 
@@ -159,7 +178,8 @@ async function viewOverview(el) {
       <h2>Apps</h2>${appsTable((a) => a.usage.procs > 0 || a.mode !== 'observe')}
       <p class="muted">Not attributed to any app (processes too short-lived for the 1-second scan, such as cPanel's own tools):
         ${['cpu', 'mem', 'io', 'procs'].map((r) => `${LABEL[r]} ${esc(fmt(r, status.unattributed?.[r]))}`).join(' · ')}.
-        Apps with no running processes are listed on the Apps tab.</p>`;
+        Apps with no running processes are listed on the Apps tab.</p>
+      ${accuracyHtml()}`;
     bindAppRows(el);
   };
   near = await api('/near-misses').catch(() => []);
@@ -278,7 +298,7 @@ async function viewApp(el, key) {
     const a = status.apps?.[key];
     for (const r of RES) {
       const el2 = $(`#now-${r}`);
-      if (el2) el2.textContent = a ? `Now: ${fmt(r, a.usage[r])}` : '';
+      if (el2) el2.textContent = a ? `Now: ${ACCURACY[r].perApp ? '≈ ' : ''}${fmt(r, a.usage[r])} (${ACCURACY[r].margin})` : '';
     }
     if (n++ % 3 === 0) {
       const live = await api(`/live?app=${encodeURIComponent(key)}`).catch(() => []);

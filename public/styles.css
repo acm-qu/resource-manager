@@ -71,6 +71,12 @@ label { font-size: .85rem; color: var(--muted); }
 .chip.critical, .chip.throttled { background: var(--risk-soft); color: var(--risk); }
 .chip.hard { background: var(--ok-soft); color: var(--ok); }
 .chip.protected { background: var(--accent-soft); color: var(--accent); }
+.chip.margin { background: transparent; border: 1px solid var(--line); color: var(--muted); text-transform: none; letter-spacing: 0; cursor: help; }
+.margin-h { font-weight: 400; color: var(--muted); text-transform: none; letter-spacing: 0; }
+.accuracy summary { cursor: pointer; display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; }
+.accuracy[open] summary { margin-bottom: 12px; }
+.accuracy .table-wrap { margin-bottom: 10px; }
+td.wrap { white-space: normal; min-width: 240px; }
 
 .banner { padding: 10px max(16px, env(safe-area-inset-left)); background: var(--warn-soft); color: var(--warn); border-bottom: 1px solid var(--warn); font-weight: 500; }
 .banner.risk { background: var(--risk-soft); color: var(--risk); border-color: var(--risk); }
