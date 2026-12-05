@@ -52,8 +52,18 @@ pkill -TERM -f "apps/resource-manager/current/governor/index.js" || true
 # Make sure the supervisor is scheduled (cron every minute; flock keeps one copy).
 SUP="$APP/current/bin/supervise.sh"
 if ! crontab -l 2>/dev/null | grep -qF "$SUP"; then
-  ( crontab -l 2>/dev/null; echo "# resource-manager: keep the governor running"; echo "* * * * * $SUP >/dev/null 2>&1" ) | crontab -
-  echo "  (added supervisor to crontab)"
+  # The crontab is shared by every app on the account: never install a version that lost a line.
+  BEFORE="$APP/shared/crontab.before-deploy"
+  crontab -l > "$BEFORE" 2>/dev/null || : > "$BEFORE"
+  { cat "$BEFORE"; echo "# resource-manager: keep the governor running"; echo "* * * * * $SUP >/dev/null 2>&1"; } > "$BEFORE.new"
+  crontab "$BEFORE.new"
+  if crontab -l | diff -q - "$BEFORE.new" >/dev/null && [ "$(wc -l < "$BEFORE.new")" -eq "$(( $(wc -l < "$BEFORE") + 2 ))" ]; then
+    echo "  (added supervisor to crontab; previous crontab saved in shared/crontab.before-deploy)"
+  else
+    crontab "$BEFORE"
+    echo "  ! crontab check failed: restored the previous crontab, supervisor NOT installed" >&2
+  fi
+  rm -f "$BEFORE.new"
 fi
 nohup "$SUP" >/dev/null 2>&1 &
 
