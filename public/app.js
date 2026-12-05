@@ -2,7 +2,7 @@
 // Views (hash routes): #/overview, #/apps, #/app/<key>, #/targets, #/events
 
 const RES = ['cpu', 'mem', 'io', 'iops', 'procs', 'ep'];
-const LABEL = { cpu: 'CPU', mem: 'Memory', io: 'Disk I/O', iops: 'IOPS', procs: 'Processes', ep: 'Entry processes' };
+const LABEL = { cpu: 'CPU', mem: 'Memory', io: 'Disk I/O', iops: 'IOPS', procs: 'Processes (threads)', ep: 'Entry processes' };
 const MB = 1048576;
 // Budget inputs are typed in friendly units and stored in base units.
 const UNIT = {
@@ -10,7 +10,7 @@ const UNIT = {
   mem: { name: 'MB', toBase: (v) => v * MB, fromBase: (v) => v / MB, step: 16 },
   io: { name: 'MB/s', toBase: (v) => v * MB, fromBase: (v) => v / MB, step: 0.5 },
   iops: { name: 'per second', toBase: (v) => v, fromBase: (v) => v, step: 10 },
-  procs: { name: 'processes', toBase: (v) => v, fromBase: (v) => v, step: 1 },
+  procs: { name: 'threads', toBase: (v) => v, fromBase: (v) => v, step: 1 },
   ep: { name: 'requests', toBase: (v) => v, fromBase: (v) => v, step: 1 },
 };
 
@@ -215,7 +215,7 @@ async function viewApp(el, key) {
       <div class="form-grid">${RES.map((r) => `<div class="field"><label for="b-${r}">${LABEL[r]}</label>
         <div class="unit"><input id="b-${r}" type="number" min="0" step="${UNIT[r].step}" inputmode="decimal" value="${app.budgets[r] != null ? +UNIT[r].fromBase(app.budgets[r]).toFixed(2) : ''}"><span>${UNIT[r].name}</span></div>
         <small id="now-${r}"></small></div>`).join('')}</div>
-      <p class="muted">Entry processes can only be observed per app (CloudLinux reports them for the whole account).</p>
+      <p class="muted">CloudLinux reports entry processes and IOPS only for the whole account, so each app's share is an estimate (by busy workers and by disk traffic). Its process limit counts threads.</p>
       <div class="row end"><button id="save" class="btn primary" type="button">Save settings</button></div>
     </section>
 

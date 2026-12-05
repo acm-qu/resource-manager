@@ -31,6 +31,8 @@ const rssOf = (status) => {
   const m = /VmRSS:\s+(\d+) kB/.exec(status || '');
   return m ? Number(m[1]) * 1024 : 0; // kernel threads and zombies have no VmRSS
 };
+// CloudLinux's process limit (NPROC) counts threads, not processes.
+const threadsOf = (status) => Number(/Threads:\s+(\d+)/.exec(status || '')?.[1] || 1);
 
 function staticFacts(pid, starttime) {
   const key = `${pid}:${starttime}`;
@@ -65,7 +67,8 @@ export function scan(uid = process.getuid()) {
     const io = parseIo(read(`/proc/${pid}/io`));
     const facts = staticFacts(pid, stat.starttime);
     seen.add(`${pid}:${stat.starttime}`);
-    procs.set(pid, { pid, ...stat, rss: rssOf(read(`/proc/${pid}/status`)), ...io, ...facts });
+    const status = read(`/proc/${pid}/status`);
+    procs.set(pid, { pid, ...stat, rss: rssOf(status), threads: threadsOf(status), ...io, ...facts });
   }
   for (const key of staticCache.keys()) if (!seen.has(key)) staticCache.delete(key);
   return procs;

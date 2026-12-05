@@ -1,8 +1,8 @@
 -- Resource Manager schema. PostgreSQL 9.6-safe (cPanel's server): no identity columns.
 -- Resources everywhere use these keys and base units:
 --   cpu   % of one core (100 = 1 core)      mem   bytes
---   io    bytes written per second          iops  read+write calls per second
---   procs process count                     ep    entry processes (concurrent requests)
+--   io    bytes written per second          iops  disk operations per second (from cPanel)
+--   procs threads (CloudLinux NPROC)         ep    entry processes (concurrent requests)
 
 -- One row per app the governor manages. Discovered automatically; settings are edited in the dashboard.
 CREATE TABLE IF NOT EXISTS apps (

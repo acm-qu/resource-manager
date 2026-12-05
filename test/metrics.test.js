@@ -2,18 +2,18 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Rates, aggregate, Calibration } from '../governor/metrics.js';
 
-const proc = (over) => ({ pid: 1, starttime: 10, ticks: 0, wb: 0, calls: 0, rss: 1000, state: 'S', comm: 'node', cmd: '', ...over });
+const proc = (over) => ({ pid: 1, starttime: 10, ticks: 0, wb: 0, rb: 0, rss: 1000, threads: 1, state: 'S', comm: 'node', cmd: '', ...over });
 
 test('rates are per second and zero for a new or reused pid', () => {
   const r = new Rates();
-  const a = new Map([[1, proc({ ticks: 100, wb: 0, calls: 0 })]]);
+  const a = new Map([[1, proc({ ticks: 100 })]]);
   r.update(a, 0);
   assert.equal(a.get(1).cpu, 0);
-  const b = new Map([[1, proc({ ticks: 150, wb: 4_000_000, calls: 20 })]]);
+  const b = new Map([[1, proc({ ticks: 150, wb: 4_000_000, rb: 1_000_000 })]]);
   r.update(b, 2000); // 2 s later: 50 ticks = 0.5 s CPU over 2 s = 25% of one core
   assert.equal(b.get(1).cpu, 25);
   assert.equal(b.get(1).io, 2_000_000);
-  assert.equal(b.get(1).iops, 10);
+  assert.equal(b.get(1).disk, 2_500_000);
   const reused = new Map([[1, proc({ starttime: 99, ticks: 900 })]]);
   r.update(reused, 3000);
   assert.equal(reused.get(1).cpu, 0);
@@ -32,12 +32,12 @@ test('idle time grows only while a process does nothing', () => {
 
 test('aggregate sums per app and counts workers', () => {
   const procs = new Map([
-    [1, { ...proc({ pid: 1, comm: 'lswsgi' }), cpu: 10, io: 5, iops: 1, busy: true }],
-    [2, { ...proc({ pid: 2, comm: 'lswsgi' }), cpu: 0, io: 0, iops: 0, busy: false }],
-    [3, { ...proc({ pid: 3, comm: 'postgres' }), cpu: 5, io: 1, iops: 1, busy: true }],
+    [1, { ...proc({ pid: 1, comm: 'lswsgi', threads: 4 }), cpu: 10, io: 5, disk: 5, busy: true }],
+    [2, { ...proc({ pid: 2, comm: 'lswsgi' }), cpu: 0, io: 0, disk: 0, busy: false }],
+    [3, { ...proc({ pid: 3, comm: 'postgres' }), cpu: 5, io: 1, disk: 1, busy: true }],
   ]);
   const agg = aggregate(procs, (p) => (p.comm === 'postgres' ? 'postgres' : 'link'));
-  assert.equal(agg.apps.link.procs, 2);
+  assert.equal(agg.apps.link.procs, 5); // threads, like CloudLinux's NPROC
   assert.equal(agg.apps.link.workers, 2);
   assert.equal(agg.apps.link.busy, 1);
   assert.equal(agg.apps.postgres.workers, 0);
@@ -45,14 +45,20 @@ test('aggregate sums per app and counts workers', () => {
   assert.deepEqual(agg.apps.link.pids, [1, 2]);
 });
 
-test('calibration scales towards official totals and splits entry processes by busy workers', () => {
+test('calibration scales towards official totals; entry processes and IOPS are split from the account figure', () => {
   const c = new Calibration();
   for (let i = 0; i < 30; i++) c.learn({ io: 20 }, { io: 10 });
   assert.ok(Math.abs(c.factor.io - 2) < 0.01);
-  const agg = { apps: { a: { cpu: 1, mem: 1, io: 5, iops: 1, busy: 3, workers: 3 }, b: { cpu: 1, mem: 1, io: 5, iops: 1, busy: 1, workers: 1 } }, total: { cpu: 2, mem: 2, io: 10, iops: 2 } };
-  c.apply(agg, 8);
+  const agg = {
+    apps: { a: { cpu: 1, mem: 1, io: 5, disk: 3, procs: 1, busy: 3, workers: 3 }, b: { cpu: 1, mem: 1, io: 5, disk: 1, procs: 1, busy: 1, workers: 1 } },
+    total: { cpu: 2, mem: 2, io: 10, procs: 2 },
+  };
+  c.apply(agg, { ep: 8, iops: 100 });
   assert.ok(Math.abs(agg.apps.a.io - 10) < 0.1);
   assert.equal(agg.apps.a.ep, 6);
   assert.equal(agg.apps.b.ep, 2);
   assert.equal(agg.total.ep, 8);
+  assert.equal(agg.apps.a.iops, 75);
+  assert.equal(agg.apps.b.iops, 25);
+  assert.equal(agg.total.iops, 100);
 });

@@ -133,15 +133,21 @@ export class Enforcer {
     }
   }
 
+  // The process limit counts threads, so idle workers are stopped until enough threads are freed.
   trim(key, allowed, u, pids, procs, now) {
     if (now - (this.lastTrim.get(key) ?? 0) < TRIM_COOLDOWN_MS) return;
-    const excess = Math.ceil(u.procs - allowed);
+    let excess = Math.ceil(u.procs - allowed);
     if (excess <= 0) return;
-    const idle = pids
+    const idle = [];
+    const candidates = pids
       .map((pid) => procs.get(pid))
       .filter((p) => (TRIMMABLE.test(p.comm) || p.cmd.startsWith('lsnode:')) && p.state === 'S' && p.idleMs >= TRIM_IDLE_MS)
-      .sort((a, b) => a.starttime - b.starttime)
-      .slice(0, excess);
+      .sort((a, b) => a.starttime - b.starttime);
+    for (const p of candidates) {
+      if (excess <= 0) break;
+      idle.push(p);
+      excess -= p.threads || 1;
+    }
     if (idle.length === 0) return;
     this.lastTrim.set(key, now);
     for (const p of idle) {

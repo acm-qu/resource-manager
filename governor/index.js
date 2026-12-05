@@ -96,7 +96,7 @@ async function tick() {
 
   const agg = aggregate(procs, ownerOf);
   lastRaw = { ...agg.total };
-  calibration.apply(agg, official.usage.ep);
+  calibration.apply(agg, official.usage);
 
   // Decide on the faster of our own numbers and cPanel's (fresh) official ones.
   const fresh = now - official.at < OFFICIAL_EVERY_MS * 1.5;
