@@ -36,6 +36,9 @@ psql "$DATABASE_URL" -q -v ON_ERROR_STOP=1 -f scripts/schema.sql
 echo "→ Publishing dashboard"
 rsync -a --delete --exclude api --exclude .well-known --exclude cgi-bin public/ "$DOC/"
 cp deploy/htaccess "$DOC/.htaccess"
+# LiteSpeed must be able to read cPanel's api/.htaccess (Node routing); a strict umask during
+# setup once made it 700/600, which turned every /api request into a 404.
+[ -d "$DOC/api" ] && chmod 755 "$DOC/api" && chmod 644 "$DOC/api/.htaccess"
 
 echo "→ Switching release"
 mkdir -p "$APP/app/tmp" "$APP/shared/locks"
