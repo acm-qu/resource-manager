@@ -20,7 +20,8 @@ test('parseIo sums read and write calls', () => {
 
 const H = '/home/quhosting';
 const apps = [
-  { key: 'library', roots: [`${H}/library.qu.acm.org`, `${H}/apps/acm-media/app`] },
+  { key: 'library', roots: [`${H}/library.qu.acm.org`, `${H}/apps/acm-media/app`, `${H}/apps/acm-media`] },
+  { key: 'masdar', roots: [`${H}/masdar.qu.acm.org`, `${H}/apps/masdar/app`, `${H}/apps/masdar`] },
   { key: 'link', roots: [`${H}/link.qu.acm.org`] },
   { key: 'csewiki', roots: [`${H}/csewiki.qu.acm.org`] },
   { key: 'main', roots: [`${H}/public_html`] },
@@ -39,6 +40,13 @@ test('lsnode command line maps to the app root, with or without trailing slash',
 test('working folder picks the longest containing root', () => {
   assert.equal(attribute(p({ cwd: `${H}/link.qu.acm.org/src` }), apps), 'link');
   assert.equal(attribute(p({ cwd: `${H}/pgdata18` }), apps), 'postgres');
+});
+
+test('cron jobs run from the home folder are attributed by the paths in their command line', () => {
+  const cmd = `/opt/alt/alt-nodejs24/root/usr/bin/node --env-file=${H}/apps/acm-media/shared/.env ${H}/apps/acm-media/current/worker/run.mjs`;
+  assert.equal(attribute(p({ cmd, cwd: H }), apps), 'library');
+  assert.equal(attribute(p({ cmd: `/bin/bash ${H}/apps/masdar/current/source/deploy/backup.sh`, cwd: H }), apps), 'masdar');
+  assert.equal(attribute(p({ cmd: '/usr/bin/python3 -c x', cwd: H }), apps), 'other');
 });
 
 test('a folder that only shares a prefix does not match', () => {

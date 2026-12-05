@@ -61,7 +61,10 @@ export async function discover() {
   for (const [list, kind] of [[nodeApps, 'node'], [pyApps, 'python']]) {
     for (const a of list) {
       const key = label(a.domain);
-      add({ key, label: a.domain, kind, roots: [a.root], restartRoot: a.root });
+      // ~/apps/<name>/app is only the startup folder; releases, shared files and cron scripts
+      // live next to it in ~/apps/<name>, so that whole folder belongs to the app.
+      const roots = path.basename(a.root) === 'app' ? [a.root, path.dirname(a.root)] : [a.root];
+      add({ key, label: a.domain, kind, roots, restartRoot: a.root });
     }
   }
   // The manager itself: protected so it can never throttle its own governor or dashboard.
