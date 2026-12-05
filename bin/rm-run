@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Runs a cron job or script on behalf of an app, under the resource manager's rules:
+#   - tags the process tree with RM_APP=<app> so the governor attributes it to that app
+#   - refuses to start a second copy of the same job while one is still running
+#   - starts it at low CPU priority (nice 10) and idle disk priority (ionice -c3)
+#
+# Usage (crontab):  */2 * * * * ~/apps/resource-manager/current/bin/rm-run library node worker.mjs
+set -euo pipefail
+
+if [ $# -lt 2 ]; then
+  echo "usage: rm-run <app-key> <command> [args...]" >&2
+  exit 2
+fi
+
+APP_KEY="$1"
+shift
+LOCK_DIR="$HOME/apps/resource-manager/shared/locks"
+mkdir -p "$LOCK_DIR"
+LOCK="$LOCK_DIR/$APP_KEY-$(printf '%s' "$*" | md5sum | cut -c1-12).lock"
+
+export RM_APP="$APP_KEY"
+# -n: if the previous run still holds the lock, skip this one instead of piling up.
+exec flock -n "$LOCK" nice -n 10 ionice -c3 "$@"
